@@ -27,10 +27,25 @@ class Settings:
         return ROOT / self.raw["paths"][key]
 
     def env(self, name: str, required: bool = True) -> str | None:
+        # 1. 로컬 환경변수 및 .env 파일 우선 확인
         value = os.getenv(name)
+
+        # 2. 값이 없으면 Streamlit Cloud Secrets 확인
+        if not value:
+            try:
+                import streamlit as st
+                value = st.secrets.get(name)
+            except Exception:
+                value = None
+
+        if value is not None:
+            value = str(value)
+
         if required and not value:
-            raise RuntimeError(f"Missing {name}. Copy .env.example to .env and configure it locally.")
-        return value
+            raise RuntimeError(
+                f"Missing {name}. Configure it in .env or Streamlit Secrets."
+            )
+        return value   
 
     def model(self, env_name: str, section: str, key: str) -> str:
         value = self.env(env_name, required=False) or self.raw[section][key]
