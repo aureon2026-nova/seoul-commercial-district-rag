@@ -51,15 +51,14 @@ class Settings:
                 f"Missing {name}. Configure it in the local .env file or Streamlit Cloud Secrets."
             )
         return value
-
-    def env_status(self, name: str, expected: str | None = None) -> dict[str, bool | str | None]:
-        """Return safe configuration diagnostics; never return the setting's value."""
-        value, source = self._read_env(name)
-        return {
-            "present": bool(value),
-            "matches_expected": value == expected if expected is not None else None,
-            "source": source,
-        }
+    
+   def env_status(self, name: str, expected: str | None = None) -> dict:
+    value, source = self._read_env(name)
+    return {
+        "present": bool(value),
+        "matches_expected": value == expected if expected is not None else None,
+        "source": source,
+    }
 
     def model(self, env_name: str, section: str, key: str) -> str:
         value = self.env(env_name, required=False) or self.raw[section][key]
