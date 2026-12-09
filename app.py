@@ -296,7 +296,6 @@ def _run_question(question: str) -> None:
             "role": "assistant", "content": "Gemini 무료 사용 한도에 도달해 답변 생성을 중단했습니다. 유료 모델로 전환하지 않았습니다.",
             "status": "quota_stopped", "documents": [], "candidate_only": False,
         })
-
     except Exception as exc:
         pinecone_ack = SETTINGS.env_status(
             "PINECONE_FREE_STARTER_ACK", "I_CONFIRM_STARTER_FREE"
