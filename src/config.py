@@ -43,15 +43,7 @@ class Settings:
         if value:
             return str(value), "streamlit_secrets"
         return None, "streamlit_secrets_missing"
-        def env(self, name: str, required: bool = True) -> str | None:
-        value, _source = self._read_env(name)
-
-        if required and not value:
-            raise RuntimeError(
-                f"Missing {name}. Configure it in the local .env file or Streamlit Cloud Secrets."
-            )
-
-        return value    
+       
 
     def env(self, name: str, required: bool = True) -> str | None:
         value, _source = self._read_env(name)
@@ -60,6 +52,7 @@ class Settings:
                 f"Missing {name}. Configure it in the local .env file or Streamlit Cloud Secrets."
             )
         return value
+        
     def env_status(
         self, name: str, expected: str | None = None
     ) -> dict[str, bool | str | None]:
