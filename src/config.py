@@ -43,6 +43,15 @@ class Settings:
         if value:
             return str(value), "streamlit_secrets"
         return None, "streamlit_secrets_missing"
+        def env(self, name: str, required: bool = True) -> str | None:
+        value, _source = self._read_env(name)
+
+        if required and not value:
+            raise RuntimeError(
+                f"Missing {name}. Configure it in the local .env file or Streamlit Cloud Secrets."
+            )
+
+        return value    
 
     def env(self, name: str, required: bool = True) -> str | None:
         value, _source = self._read_env(name)
@@ -51,15 +60,19 @@ class Settings:
                 f"Missing {name}. Configure it in the local .env file or Streamlit Cloud Secrets."
             )
         return value
-    
-   def env_status(self, name: str, expected: str | None = None) -> dict:
-    value, source = self._read_env(name)
-    return {
-        "present": bool(value),
-        "matches_expected": value == expected if expected is not None else None,
-        "source": source,
-    }
+    def env_status(
+        self, name: str, expected: str | None = None
+    ) -> dict[str, bool | str | None]:
+        value, source = self._read_env(name)
 
+        return {
+            "present": bool(value),
+            "matches_expected": (
+                value == expected if expected is not None else None
+            ),
+            "source": source,
+        }
+    
     def model(self, env_name: str, section: str, key: str) -> str:
         value = self.env(env_name, required=False) or self.raw[section][key]
         allowlists = {
