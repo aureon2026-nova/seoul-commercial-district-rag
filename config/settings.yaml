@@ -1,0 +1,38 @@
+free_only: true
+embedding:
+  model: gemini-embedding-001
+  dimension: 512
+  task_document: RETRIEVAL_DOCUMENT
+  task_query: RETRIEVAL_QUERY
+  batch_size: 100
+pinecone:
+  cloud: aws
+  region: us-east-1
+  metric: cosine
+  indexes:
+    basic: seoul-smallbiz-basic
+    multilevel: seoul-smallbiz-multilevel
+    multilevel_v2: seoul-smallbiz-multilevel-v2
+  upsert_batch_size: 100
+  query_top_k: 8
+generation:
+  provider: gemini
+  model: gemini-3.5-flash-lite
+  temperature: 0
+  max_output_tokens: 1200
+  max_context_documents: 8
+ingestion:
+  daily_request_cap: 900
+  max_batch_tokens: 20000
+  max_batch_docs: 100
+  request_interval_seconds: 62
+  checkpoint_dir: data/cache/checkpoints
+paths:
+  sales_zip: data/raw/seoul_sales_admin_2025.zip
+  stores_zip: data/raw/seoul_stores_admin_latest.zip
+  basic_corpus: data/processed/rag_corpus_basic.jsonl
+  multilevel_corpus: data/processed/rag_corpus_multilevel.jsonl
+  embedding_cache: data/cache/embedding_shards
+  checkpoint_dir: data/cache/checkpoints
+  usage_log: data/results/api_usage.jsonl
+  run_dir: data/results/answers
