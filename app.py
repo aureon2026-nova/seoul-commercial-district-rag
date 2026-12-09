@@ -296,12 +296,15 @@ def _run_question(question: str) -> None:
             "status": "quota_stopped", "documents": [], "candidate_only": False,
         })
     except Exception as exc:
+        import logging
+        logging.exception("질문 처리 중 예외 발생")
         st.session_state.messages.append({
             "role": "assistant",
             "content": f"요청 처리 중 오류가 발생했습니다 ({type(exc).__name__}). 설정과 연결 상태를 확인해 주세요.",
-            "status": "error", "documents": [], "candidate_only": False,
+            "status": "error",
+            "documents": [],
+            "candidate_only": False,
         })
-
 
 question = st.chat_input("상권 통계에 대해 질문해 주세요")
 if question and question.strip():
