@@ -26,26 +26,40 @@ class Settings:
     def path(self, key: str) -> Path:
         return ROOT / self.raw["paths"][key]
 
-    def env(self, name: str, required: bool = True) -> str | None:
-        # 1. 로컬 환경변수 및 .env 파일 우선 확인
+    def _read_env(self, name: str) -> tuple[str | None, str]:
+        """Read local environment first, then Streamlit secrets without exposing values."""
         value = os.getenv(name)
+        if value:
+            return value, "environment"
 
-        # 2. 값이 없으면 Streamlit Cloud Secrets 확인
-        if not value:
-            try:
-                import streamlit as st
-                value = st.secrets.get(name)
-            except Exception:
-                value = None
+        try:
+            import streamlit as st
 
-        if value is not None:
-            value = str(value)
+            secrets = st.secrets
+            value = secrets.get(name)
+        except (ImportError, FileNotFoundError, KeyError, RuntimeError):
+            return None, "streamlit_secrets_unavailable"
 
+        if value:
+            return str(value), "streamlit_secrets"
+        return None, "streamlit_secrets_missing"
+
+    def env(self, name: str, required: bool = True) -> str | None:
+        value, _source = self._read_env(name)
         if required and not value:
             raise RuntimeError(
-                f"Missing {name}. Configure it in .env or Streamlit Secrets."
+                f"Missing {name}. Configure it in the local .env file or Streamlit Cloud Secrets."
             )
-        return value   
+        return value
+
+    def env_status(self, name: str, expected: str | None = None) -> dict[str, bool | str | None]:
+        """Return safe configuration diagnostics; never return the setting's value."""
+        value, source = self._read_env(name)
+        return {
+            "present": bool(value),
+            "matches_expected": value == expected if expected is not None else None,
+            "source": source,
+        }
 
     def model(self, env_name: str, section: str, key: str) -> str:
         value = self.env(env_name, required=False) or self.raw[section][key]
@@ -60,7 +74,8 @@ class Settings:
     def require_free_ack(self, name: str, expected: str) -> None:
         if self.env(name, required=False) != expected:
             raise RuntimeError(
-                f"Before API use, verify the account is on the free tier and set {name}={expected} in .env. "
+                f"Before API use, verify the account is on the free tier and set {name}={expected} "
+                "in the local .env file or Streamlit Cloud Secrets. "
                 "This application will not upgrade billing or switch to a paid provider."
             )
 

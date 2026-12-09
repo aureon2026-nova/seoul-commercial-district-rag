@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 
 from scripts.query_multilevel_v2 import _evaluate, _generation_evidence
 from src.answer_generator import GeminiAnswerer
+from src.config import SETTINGS
 from src.retriever import Retriever, classify_query_intent
 from src.usage import FreeTierQuotaExceeded, usage_context
 
@@ -296,15 +297,30 @@ def _run_question(question: str) -> None:
             "status": "quota_stopped", "documents": [], "candidate_only": False,
         })
     except Exception as exc:
-        import logging
-        logging.exception("질문 처리 중 예외 발생")
+        pinecone_ack = SETTINGS.env_status(
+            "PINECONE_FREE_STARTER_ACK", "I_CONFIRM_STARTER_FREE"
+        )
+        gemini_ack = SETTINGS.env_status(
+            "GEMINI_FREE_TIER_ACK", "I_CONFIRM_AI_STUDIO_FREE"
+        )
+        def _safe_ack_status(status: dict) -> str:
+            if status["matches_expected"]:
+                return f"확인 문자열 일치 ({status['source']})"
+            if status["present"]:
+                return f"값은 있으나 확인 문자열 불일치 ({status['source']})"
+            return f"값을 읽지 못함 ({status['source']})"
+
         st.session_state.messages.append({
             "role": "assistant",
-            "content": f"요청 처리 중 오류가 발생했습니다 ({type(exc).__name__}). 설정과 연결 상태를 확인해 주세요.",
-            "status": "error",
-            "documents": [],
-            "candidate_only": False,
+            "content": (
+                f"요청 처리 중 오류가 발생했습니다 ({type(exc).__name__}). 설정과 연결 상태를 확인해 주세요.\n\n"
+                "설정 진단 (비밀값은 표시하지 않음): "
+                f"Pinecone 무료 확인값 — {_safe_ack_status(pinecone_ack)}; "
+                f"Gemini 무료 확인값 — {_safe_ack_status(gemini_ack)}."
+            ),
+            "status": "error", "documents": [], "candidate_only": False,
         })
+
 
 question = st.chat_input("상권 통계에 대해 질문해 주세요")
 if question and question.strip():
