@@ -119,3 +119,6 @@ seoul-commercial-district-rag/
 ## 프로젝트 목적
 
 본 프로젝트는 서울시 소상공인 상권 통계를 활용해 RAG 기반 통계 분석 및 질의응답 서비스를 구현하고, 검색 문서 구성 방식에 따른 검색 성능과 답변 신뢰성을 비교하는 것을 목적으로 합니다.
+
+## 웹사이트 주소(error 수정중)
+https://seoul-commercial-district-rag-1209.streamlit.app/
