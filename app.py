@@ -111,7 +111,7 @@ def _request_error_message(exc: Exception) -> str:
 REGIONS = {"공덕동": "11440565", "대흥동": "11440600"}
 REGION_LABELS = {code: name for name, code in REGIONS.items()}
 QUARTERS = {f"2025년 {quarter}분기": f"2025{quarter}" for quarter in range(1, 5)}
-CORPUS_PATH = ROOT / "data/reduction_v2/rag_corpus_multilevel_v2.jsonl"
+CORPUS_PATH = ROOT / "rag_corpus_multilevel_v2.jsonl"
 
 
 @st.cache_data(show_spinner=False)
