@@ -12,6 +12,19 @@ from src.embedding import GeminiEmbedder
 from src.pinecone_manager import call_pinecone, open_existing_indexes, open_existing_v2_index
 
 
+def _multilevel_v2_corpus_path(root=ROOT):
+    """Resolve the v2 corpus from the local analysis layout or deployed repo root."""
+    candidates = (
+        root / "data" / "reduction_v2" / "rag_corpus_multilevel_v2.jsonl",
+        root / "rag_corpus_multilevel_v2.jsonl",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    checked = "; ".join(str(path.resolve(strict=False)) for path in candidates)
+    raise FileNotFoundError(f"Multilevel v2 corpus not found. Checked paths: {checked}")
+
+
 @lru_cache(maxsize=1)
 def _name_maps():
     sales, stores = load_sources()
@@ -114,7 +127,7 @@ class Retriever:
         self.mode = mode
         if mode == "multilevel_v2":
             self.index, self.index_name = open_existing_v2_index()
-            self.corpus_path = ROOT / "data/reduction_v2/rag_corpus_multilevel_v2.jsonl"
+            self.corpus_path = _multilevel_v2_corpus_path(ROOT)
         else:
             self.index = open_existing_indexes()[mode]
             self.index_name = SETTINGS.raw["pinecone"]["indexes"][mode]

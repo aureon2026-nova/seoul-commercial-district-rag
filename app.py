@@ -3,6 +3,8 @@ from __future__ import annotations
 import sys
 import re
 import json
+import logging
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,6 +20,8 @@ from src.answer_generator import GeminiAnswerer
 from src.config import SETTINGS
 from src.retriever import Retriever, classify_query_intent
 from src.usage import FreeTierQuotaExceeded, usage_context
+
+logger = logging.getLogger(__name__)
 
 
 st.set_page_config(page_title="서울시 상권 통계 AI 분석 서비스", page_icon="📊", layout="wide")
@@ -42,10 +46,72 @@ def _display_answer(answer: str) -> str:
     return answer.replace("당월 매출 금액", "분기 추정매출").replace("당월_매출_금액", "분기 추정매출")
 
 
+def _missing_file_path(exc: FileNotFoundError) -> str | None:
+    """Return an absolute missing path when the exception exposes one."""
+    candidate = getattr(exc, "filename", None) or getattr(exc, "filename2", None)
+    if not isinstance(candidate, (str, bytes, Path)):
+        return None
+    try:
+        return str(Path(candidate).expanduser().resolve(strict=False))
+    except (OSError, RuntimeError, TypeError, ValueError):
+        try:
+            return str(candidate)
+        except Exception:
+            return None
+
+
+def _log_request_exception(exc: Exception) -> None:
+    """Log traceback frames without exception text that could contain credentials."""
+    try:
+        if isinstance(exc, FileNotFoundError):
+            # FileNotFoundError contains only the missing filesystem path here.
+            logger.exception("RAG request failed; missing_file=%s", _missing_file_path(exc) or "unknown")
+            return
+        frames = "".join(traceback.format_tb(exc.__traceback__))
+        logger.error(
+            "RAG request failed (%s). Traceback frames follow:\n%s",
+            type(exc).__name__, frames or "<no traceback frames>",
+        )
+    except Exception:
+        # Diagnostics must never replace the original request error.
+        try:
+            logger.error("RAG request failed (%s); safe traceback logging failed.", type(exc).__name__)
+        except Exception:
+            pass
+
+
+def _safe_ack_status(name: str, expected: str) -> str:
+    """Describe ACK configuration without returning or logging its value."""
+    try:
+        status = SETTINGS.env_status(name, expected)
+        if status.get("matches_expected"):
+            return f"확인 문자열 일치 ({status.get('source', 'unknown')})"
+        if status.get("present"):
+            return f"값은 있으나 확인 문자열 불일치 ({status.get('source', 'unknown')})"
+        return f"값을 읽지 못함 ({status.get('source', 'unknown')})"
+    except Exception:
+        return "진단할 수 없음"
+
+
+def _request_error_message(exc: Exception) -> str:
+    if isinstance(exc, FileNotFoundError):
+        path = _missing_file_path(exc)
+        if path:
+            return f"필요한 파일을 찾지 못했습니다.\n확인할 경로: `{path}`"
+        try:
+            diagnostic = str(exc)
+            if diagnostic:
+                return f"필요한 파일을 찾지 못했습니다.\n{diagnostic}"
+        except Exception:
+            pass
+        return "필요한 파일을 찾지 못했습니다. Streamlit Cloud 로그에서 traceback을 확인해 주세요."
+    return f"요청 처리 중 오류가 발생했습니다 ({type(exc).__name__}). 설정과 연결 상태를 확인해 주세요."
+
+
 REGIONS = {"공덕동": "11440565", "대흥동": "11440600"}
 REGION_LABELS = {code: name for name, code in REGIONS.items()}
 QUARTERS = {f"2025년 {quarter}분기": f"2025{quarter}" for quarter in range(1, 5)}
-CORPUS_PATH = ROOT / "rag_corpus_multilevel_v2.jsonl"
+CORPUS_PATH = ROOT / "data/reduction_v2/rag_corpus_multilevel_v2.jsonl"
 
 
 @st.cache_data(show_spinner=False)
@@ -297,26 +363,15 @@ def _run_question(question: str) -> None:
             "status": "quota_stopped", "documents": [], "candidate_only": False,
         })
     except Exception as exc:
-        pinecone_ack = SETTINGS.env_status(
-            "PINECONE_FREE_STARTER_ACK", "I_CONFIRM_STARTER_FREE"
-        )
-        gemini_ack = SETTINGS.env_status(
-            "GEMINI_FREE_TIER_ACK", "I_CONFIRM_AI_STUDIO_FREE"
-        )
-        def _safe_ack_status(status: dict) -> str:
-            if status["matches_expected"]:
-                return f"확인 문자열 일치 ({status['source']})"
-            if status["present"]:
-                return f"값은 있으나 확인 문자열 불일치 ({status['source']})"
-            return f"값을 읽지 못함 ({status['source']})"
-
+        _log_request_exception(exc)
+        error_message = _request_error_message(exc)
         st.session_state.messages.append({
             "role": "assistant",
             "content": (
-                f"요청 처리 중 오류가 발생했습니다 ({type(exc).__name__}). 설정과 연결 상태를 확인해 주세요.\n\n"
+                f"{error_message}\n\n"
                 "설정 진단 (비밀값은 표시하지 않음): "
-                f"Pinecone 무료 확인값 — {_safe_ack_status(pinecone_ack)}; "
-                f"Gemini 무료 확인값 — {_safe_ack_status(gemini_ack)}."
+                f"Pinecone 무료 확인값 — {_safe_ack_status('PINECONE_FREE_STARTER_ACK', 'I_CONFIRM_STARTER_FREE')}; "
+                f"Gemini 무료 확인값 — {_safe_ack_status('GEMINI_FREE_TIER_ACK', 'I_CONFIRM_AI_STUDIO_FREE')}."
             ),
             "status": "error", "documents": [], "candidate_only": False,
         })
