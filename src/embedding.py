@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import re
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -9,9 +12,51 @@ import numpy as np
 from src.config import SETTINGS
 from src.usage import FreeTierQuotaExceeded, record_usage
 
+logger = logging.getLogger(__name__)
+
+
+def _safe_error_diagnostics(exc: Exception) -> dict[str, str | int | None]:
+    """Extract useful provider diagnostics without logging exception payloads or secrets."""
+    code = getattr(exc, "code", None)
+    status_code = code if isinstance(code, int) else None
+    response = getattr(exc, "response", None)
+    if status_code is None:
+        candidate = getattr(response, "status_code", None)
+        status_code = candidate if isinstance(candidate, int) else None
+
+    provider_status = getattr(exc, "status", None)
+    provider_message = getattr(exc, "message", None)
+    if not isinstance(provider_message, str):
+        provider_message = None
+
+    if provider_message:
+        message = provider_message
+    elif isinstance(exc, TimeoutError):
+        message = "The request timed out."
+    else:
+        message = "No safe provider message was available."
+
+    # Never use str(exc), response bodies, or request headers. Redact common
+    # credential formats in provider-supplied messages as an additional guard.
+    message = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED_API_KEY]", message)
+    message = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", message)
+    message = re.sub(
+        r"(?i)(api[_-]?key|access[_-]?token|authorization|client[_-]?secret)\s*[:=]\s*[^\s,;]+",
+        r"\1=[REDACTED]",
+        message,
+    )
+    message = re.sub(r"[\r\n\t]+", " ", message).strip()[:500]
+    return {
+        "http_status": status_code,
+        "provider_code": str(code)[:80] if code is not None else None,
+        "provider_status": str(provider_status)[:80] if provider_status is not None else None,
+        "provider_message": message,
+    }
+
 
 def _is_quota_error(exc: Exception) -> bool:
-    text = str(exc).lower()
+    diagnostics = _safe_error_diagnostics(exc)
+    text = " ".join(str(value or "") for value in diagnostics.values()).lower()
     return any(s in text for s in ("429", "resource_exhausted", "quota", "rate limit"))
 
 
@@ -74,12 +119,30 @@ class GeminiEmbedder:
                 ),
             )
         except Exception as exc:
+            quota_error = _is_quota_error(exc)
+            diagnostics = _safe_error_diagnostics(exc)
+            try:
+                frames = "".join(traceback.format_tb(exc.__traceback__))
+                logger.error(
+                    "Gemini embedding request failed; exception_type=%s http_status=%s "
+                    "provider_code=%s provider_status=%s provider_message=%s\nTraceback frames:\n%s",
+                    type(exc).__name__, diagnostics["http_status"], diagnostics["provider_code"],
+                    diagnostics["provider_status"], diagnostics["provider_message"],
+                    frames or "<no traceback frames>",
+                )
+            except Exception:
+                logger.error("Gemini embedding request failed; exception_type=%s", type(exc).__name__)
             record_usage(provider="google_ai_studio", model=self.model, operation="embedding",
-                         items=len(texts), status="quota_stopped" if _is_quota_error(exc) else "error",
+                         items=len(texts), status="quota_stopped" if quota_error else "error",
                          input_tokens_estimate=_rough_token_estimate(texts), note=type(exc).__name__)
-            if _is_quota_error(exc):
+            if quota_error:
                 raise FreeTierQuotaExceeded("Gemini free-tier embedding quota/rate limit reached. Stopped without fallback.") from None
-            raise RuntimeError(f"Gemini embedding failed ({type(exc).__name__}); details omitted from logs.") from None
+            summary = ", ".join(
+                f"{key}={value}" for key, value in diagnostics.items() if value is not None
+            )
+            raise RuntimeError(
+                f"Gemini embedding failed ({type(exc).__name__}); {summary or 'no safe diagnostic details'}"
+            ) from None
         vectors = np.asarray([e.values for e in response.embeddings], dtype=np.float32)
         if vectors.shape != (len(texts), self.dimension):
             raise ValueError(f"Unexpected embedding shape: {vectors.shape}")
