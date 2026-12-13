@@ -84,7 +84,6 @@ python -m pip install -r requirements.txt
 
 `.env`에 필요한 Pinecone 및 Google AI Studio API 키를 설정합니다.
 
-API 키와 같은 비밀정보는 GitHub에 업로드하지 마세요.
 
 ### 5. 애플리케이션 실행
 
@@ -110,15 +109,9 @@ seoul-commercial-district-rag/
 └── README.md
 ```
 
-## 보안 및 운영 유의사항
-
-- API 키는 `.env` 또는 배포 환경의 Secrets에 보관합니다.
-- `.env`, 가상환경, 캐시 및 비밀정보가 포함된 파일은 저장소에 업로드하지 않습니다.
-- API 사용량 및 무료 등급 한도는 각 제공자의 정책과 계정 상태에 따라 달라질 수 있습니다.
-
 ## 프로젝트 목적
 
 본 프로젝트는 서울시 소상공인 상권 통계를 활용해 RAG 기반 통계 분석 및 질의응답 서비스를 구현하고, 검색 문서 구성 방식에 따른 검색 성능과 답변 신뢰성을 비교하는 것을 목적으로 합니다.
 
-## 웹사이트 주소(error 수정중)
+## 웹사이트 주소
 https://seoul-commercial-district-rag-1209.streamlit.app/
